@@ -86,11 +86,12 @@ namespace IdleSleepMonitor
             }
         }
 
-        public static async Task WakeOnLan(string macAddress, string broadcastAddress = "255.255.255.255")
+        public static async Task WakeOnLan(string macAddress, string? broadcastAddress = null)
         {
             try
             {
                 byte[] packet = BuildMagicPacket(macAddress);
+                broadcastAddress ??= GetSubnetBroadcast();
                 Log($"Sending WOL to {macAddress} via {broadcastAddress} (x3)...");
 
                 // 广播包在局域网中可能丢失，连发 3 次提高成功率
@@ -111,6 +112,35 @@ namespace IdleSleepMonitor
                 Log($"WOL Error: {ex.Message}");
                 System.Diagnostics.Debug.WriteLine($"WOL Error: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// 根据本机 IP 和子网掩码计算子网定向广播地址（如 192.168.1.255），
+        /// 比 255.255.255.255 在跨路由/某些网卡场景下更可靠。
+        /// </summary>
+        private static string GetSubnetBroadcast()
+        {
+            try
+            {
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up ||
+                        ni.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                        continue;
+
+                    foreach (var addr in ni.GetIPProperties().UnicastAddresses)
+                    {
+                        if (addr.Address.AddressFamily != AddressFamily.InterNetwork || addr.IPv4Mask == null)
+                            continue;
+
+                        uint ip = BitConverter.ToUInt32(addr.Address.GetAddressBytes(), 0);
+                        uint mask = BitConverter.ToUInt32(addr.IPv4Mask.GetAddressBytes(), 0);
+                        return new IPAddress(ip | ~mask).ToString();
+                    }
+                }
+            }
+            catch { }
+            return "255.255.255.255";
         }
 
         private static byte[] BuildMagicPacket(string macAddress)
