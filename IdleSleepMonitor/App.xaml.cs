@@ -223,35 +223,47 @@ namespace IdleSleepMonitor
             UpdateModeChecks();
         }
 
+        private void ApplyWired(AppConfig config, Action<string> action)
+        {
+            string? name = NetworkConfigurator.ResolveAdapterName(config.WiredAdapterName,
+                System.Net.NetworkInformation.NetworkInterfaceType.Ethernet, config.AutoDetectAdapters);
+            if (name != null) action(name);
+        }
+
+        private void ApplyWireless(AppConfig config, Action<string> action)
+        {
+            string? name = NetworkConfigurator.ResolveAdapterName(config.WirelessAdapterName,
+                System.Net.NetworkInformation.NetworkInterfaceType.Wireless80211, config.AutoDetectAdapters);
+            if (name != null) action(name);
+        }
+
         private void OnWirelessDhcp(object? sender, EventArgs e)
         {
-            var config = AppConfig.Load();
-            NetworkConfigurator.SetDhcp(config.WirelessAdapterName);
+            ApplyWireless(AppConfig.Load(), NetworkConfigurator.SetDhcp);
         }
 
         private void OnWirelessStatic(object? sender, EventArgs e)
         {
             var config = AppConfig.Load();
-            NetworkConfigurator.SetStaticIP(config.WirelessAdapterName, config.WirelessStaticIP, config.WirelessSubnetMask, config.WirelessGateway, config.WirelessDNS);
+            ApplyWireless(config, name => NetworkConfigurator.SetStaticIP(name, config.WirelessStaticIP, config.WirelessSubnetMask, config.WirelessGateway, config.WirelessDNS));
         }
 
         private void OnWiredDhcp(object? sender, EventArgs e)
         {
-            var config = AppConfig.Load();
-            NetworkConfigurator.SetDhcp(config.WiredAdapterName);
+            ApplyWired(AppConfig.Load(), NetworkConfigurator.SetDhcp);
         }
 
         private void OnWiredStatic(object? sender, EventArgs e)
         {
             var config = AppConfig.Load();
-            NetworkConfigurator.SetStaticIP(config.WiredAdapterName, config.WiredStaticIP, config.WiredSubnetMask, config.WiredGateway, config.WiredDNS);
+            ApplyWired(config, name => NetworkConfigurator.SetStaticIP(name, config.WiredStaticIP, config.WiredSubnetMask, config.WiredGateway, config.WiredDNS));
         }
 
         private void OnAllDhcp(object? sender, EventArgs e)
         {
             var config = AppConfig.Load();
-            NetworkConfigurator.SetDhcp(config.WiredAdapterName);
-            NetworkConfigurator.SetDhcp(config.WirelessAdapterName);
+            ApplyWired(config, NetworkConfigurator.SetDhcp);
+            ApplyWireless(config, NetworkConfigurator.SetDhcp);
         }
 
         private void OnModeV2RayA(object? sender, EventArgs e)
@@ -261,8 +273,8 @@ namespace IdleSleepMonitor
             NetworkHelper.Log("Switching to V2RAYA Mode...");
             NetworkConfigurator.EnsureProcessStopped(config.V2RayNPath);
             NetworkConfigurator.ClearSystemProxy();
-            NetworkConfigurator.SetDhcp(config.WiredAdapterName);
-            NetworkConfigurator.SetStaticIP(config.WirelessAdapterName, config.WirelessStaticIP, config.WirelessSubnetMask, config.WirelessGateway, config.WirelessDNS);
+            ApplyWired(config, NetworkConfigurator.SetDhcp);
+            ApplyWireless(config, name => NetworkConfigurator.SetStaticIP(name, config.WirelessStaticIP, config.WirelessSubnetMask, config.WirelessGateway, config.WirelessDNS));
         }
 
         private void OnModeTun(object? sender, EventArgs e)
@@ -270,8 +282,8 @@ namespace IdleSleepMonitor
             SetNetMode("Tun");
             var config = AppConfig.Load();
             NetworkHelper.Log("Switching to TUN Mode...");
-            NetworkConfigurator.SetDhcp(config.WiredAdapterName);
-            NetworkConfigurator.SetDhcp(config.WirelessAdapterName);
+            ApplyWired(config, NetworkConfigurator.SetDhcp);
+            ApplyWireless(config, NetworkConfigurator.SetDhcp);
             NetworkConfigurator.EnsureProcessRunning(config.V2RayNPath, true);
         }
 
@@ -282,8 +294,8 @@ namespace IdleSleepMonitor
             NetworkHelper.Log("Switching to Domestic Mode...");
             NetworkConfigurator.EnsureProcessStopped(config.V2RayNPath);
             NetworkConfigurator.ClearSystemProxy();
-            NetworkConfigurator.SetDhcp(config.WiredAdapterName);
-            NetworkConfigurator.SetDhcp(config.WirelessAdapterName);
+            ApplyWired(config, NetworkConfigurator.SetDhcp);
+            ApplyWireless(config, NetworkConfigurator.SetDhcp);
         }
 
         protected override void OnExit(ExitEventArgs e)

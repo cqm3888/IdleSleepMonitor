@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.NetworkInformation;
 using System.Threading.Tasks;
 using System.IO;
 using System.Linq;
@@ -32,6 +33,47 @@ namespace IdleSleepMonitor
             catch (Exception ex)
             {
                 NetworkHelper.Log($"Failed to clear system proxy: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// 解析实际要操作的网卡名：
+        /// 1. 配置的名字真实存在时优先使用（尊重显式配置）；
+        /// 2. 否则在 autoDetect 开启时按类型自动抓取（Up 状态，多个候选时优先有网关的）；
+        /// 3. 找不到（如单网卡机器上缺另一种网卡）返回 null，由调用方跳过。
+        /// </summary>
+        public static string? ResolveAdapterName(string configuredName, NetworkInterfaceType preferredType, bool autoDetect)
+        {
+            try
+            {
+                var all = NetworkInterface.GetAllNetworkInterfaces();
+
+                var exact = all.FirstOrDefault(n => n.Name.Equals(configuredName, StringComparison.OrdinalIgnoreCase));
+                if (exact != null) return exact.Name;
+
+                if (!autoDetect)
+                {
+                    NetworkHelper.Log($"Adapter '{configuredName}' not found and auto-detect is disabled; skipped.");
+                    return null;
+                }
+
+                var candidates = all.Where(n => n.OperationalStatus == OperationalStatus.Up
+                                             && n.NetworkInterfaceType == preferredType).ToList();
+                var best = candidates.FirstOrDefault(n => n.GetIPProperties().GatewayAddresses.Count > 0)
+                           ?? candidates.FirstOrDefault();
+                if (best != null)
+                {
+                    NetworkHelper.Log($"Auto-detected {preferredType} adapter: '{best.Name}' (configured '{configuredName}' not found).");
+                    return best.Name;
+                }
+
+                NetworkHelper.Log($"No {preferredType} adapter found on this machine; skipped (single-NIC or none).");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                NetworkHelper.Log($"Adapter auto-detect failed: {ex.Message}");
+                return null;
             }
         }
 

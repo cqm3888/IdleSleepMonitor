@@ -15,6 +15,7 @@ namespace IdleSleepMonitor
         public string V2RayNPath { get; set; } = @"C:\Program Files\v2rayN\v2rayN.exe";
         
         // Net Configs
+        public bool AutoDetectAdapters { get; set; } = true; // 配置的网卡名不存在时按类型自动抓取
         public string WiredAdapterName { get; set; } = "以太网";
         public string WiredStaticIP { get; set; } = "192.168.1.100";
         public string WiredSubnetMask { get; set; } = "255.255.255.0";
@@ -66,6 +67,9 @@ namespace IdleSleepMonitor
                             break;
                         case nameof(SoundEnabled):
                             if (bool.TryParse(value, out bool se)) config.SoundEnabled = se;
+                            break;
+                        case nameof(AutoDetectAdapters):
+                            if (bool.TryParse(value, out bool ada)) config.AutoDetectAdapters = ada;
                             break;
                         case nameof(V2RayNPath):
                             config.V2RayNPath = value;
@@ -128,6 +132,7 @@ namespace IdleSleepMonitor
                     $"{nameof(WakeIdleTimeoutMinutes)}={WakeIdleTimeoutMinutes}",
                     $"{nameof(CountdownSeconds)}={CountdownSeconds}",
                     $"{nameof(SoundEnabled)}={SoundEnabled}",
+                    $"{nameof(AutoDetectAdapters)}={AutoDetectAdapters}",
                     $"{nameof(V2RayNPath)}={V2RayNPath}",
                     $"{nameof(WiredAdapterName)}={WiredAdapterName}",
                     $"{nameof(WiredStaticIP)}={WiredStaticIP}",
