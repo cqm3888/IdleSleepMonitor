@@ -228,6 +228,7 @@ namespace IdleSleepMonitor
             }
             if (_mainWindow != null)
             {
+                _mainWindow.RequestRealClose();
                 _mainWindow.Close();
             }
             base.OnExit(e);

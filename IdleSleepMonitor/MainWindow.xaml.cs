@@ -159,16 +159,18 @@ namespace IdleSleepMonitor
 
             if (IsPaused)
             {
-                if (_pauseUntil.HasValue && _pauseUntil.Value != DateTime.MaxValue)
+                if (_pauseUntilTick.HasValue && _pauseUntilTick.Value != long.MaxValue)
                 {
-                    TimeSpan remaining = _pauseUntil.Value - DateTime.Now;
-                    if (remaining <= TimeSpan.Zero)
+                    // 用 TickCount64 计时：睡眠期间暂停，不会被 DateTime.Now 跳变提前唤醒
+                    long remainingMs = _pauseUntilTick.Value - currentTick;
+                    if (remainingMs <= 0)
                     {
                         SetPause(null); // Auto resume
                         IdleTimeText.Text = $"Idle: {effectiveIdle:hh\\:mm\\:ss} / {currentThreshold:hh\\:mm\\:ss}";
                     }
                     else
                     {
+                        TimeSpan remaining = TimeSpan.FromMilliseconds(remainingMs);
                         IdleTimeText.Text = $"Idle: {effectiveIdle:hh\\:mm\\:ss} (暂停中, 剩余 {remaining:mm\\:ss})";
                     }
                 }
@@ -189,25 +191,25 @@ namespace IdleSleepMonitor
             }
         }
 
-        private DateTime? _pauseUntil = null;
+        private long? _pauseUntilTick = null; // long.MaxValue 表示无限期暂停
 
-        public bool IsPaused => _pauseUntil.HasValue;
+        public bool IsPaused => _pauseUntilTick.HasValue;
 
         public void SetPause(TimeSpan? duration)
         {
             if (duration == null)
             {
-                _pauseUntil = null;
+                _pauseUntilTick = null;
                 NetworkHelper.Log("Sleep monitor resumed.");
             }
             else if (duration == TimeSpan.MaxValue)
             {
-                _pauseUntil = DateTime.MaxValue;
+                _pauseUntilTick = long.MaxValue;
                 NetworkHelper.Log("Sleep monitor paused indefinitely.");
             }
             else
             {
-                _pauseUntil = DateTime.Now.Add(duration.Value);
+                _pauseUntilTick = Environment.TickCount64 + (long)duration.Value.TotalMilliseconds;
                 NetworkHelper.Log($"Sleep monitor paused for {duration.Value.TotalMinutes} minutes.");
             }
         }
@@ -241,11 +243,23 @@ namespace IdleSleepMonitor
             this.Hide();
         }
 
+        private bool _realExit = false;
+
+        /// <summary>
+        /// 应用退出时调用，允许窗口真正关闭（默认关闭按钮只是隐藏到托盘）。
+        /// </summary>
+        public void RequestRealClose() => _realExit = true;
+
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
-            // Intercept close button to hide window to tray instead of exiting
-            e.Cancel = true;
-            this.Hide();
+            if (!_realExit)
+            {
+                // Intercept close button to hide window to tray instead of exiting
+                e.Cancel = true;
+                this.Hide();
+                return;
+            }
+            base.OnClosing(e);
         }
 
         protected override void OnClosed(EventArgs e)

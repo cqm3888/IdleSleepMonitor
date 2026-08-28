@@ -22,21 +22,8 @@ namespace IdleSleepMonitor
 
             if (GetLastInputInfo(ref lastInputInfo))
             {
-                uint envTicks = (uint)Environment.TickCount;
-                uint lastInputTick = lastInputInfo.dwTime;
-                
-                // Handle wrap-around of TickCount (approx every 24.9 days)
-                long idleTicks;
-                if (envTicks >= lastInputTick)
-                {
-                    idleTicks = envTicks - lastInputTick;
-                }
-                else
-                {
-                    // TickCount wrapped around
-                    idleTicks = (long)((ulong)uint.MaxValue - lastInputTick + envTicks);
-                }
-
+                // uint 减法按 2^32 取模，天然处理 TickCount 回绕（约 24.9 天一次）
+                uint idleTicks = (uint)Environment.TickCount - lastInputInfo.dwTime;
                 return TimeSpan.FromMilliseconds(idleTicks);
             }
 
