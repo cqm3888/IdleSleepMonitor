@@ -10,7 +10,6 @@ namespace IdleSleepMonitor
         private DispatcherTimer _inputCheckTimer = null!;
         private int _remainingSeconds;
         private bool _soundEnabled;
-        private bool _resultLogged = false;
 
         public CountdownWindow(int durationSeconds = 20, bool soundEnabled = true)
         {
@@ -37,6 +36,15 @@ namespace IdleSleepMonitor
             _inputCheckTimer.Interval = TimeSpan.FromMilliseconds(200);
             _inputCheckTimer.Tick += InputCheckTimer_Tick;
             _inputCheckTimer.Start();
+
+            // 记录此刻有哪些程序可能阻止睡眠
+            _ = LogBlockingRequestsAsync();
+        }
+
+        private async Task LogBlockingRequestsAsync()
+        {
+            string result = await Task.Run(() => PowerManager.GetBlockingRequestsLog());
+            NetworkHelper.Log($"Power requests snapshot at countdown start:\n{result}");
         }
 
         private void OnUserActivity()
@@ -77,22 +85,18 @@ namespace IdleSleepMonitor
 
         private void GoToSleep()
         {
-            if (!_resultLogged)
+            NetworkHelper.Log("Countdown finished. Requesting system sleep...");
+            bool ok = PowerManager.Sleep();
+            if (!ok)
             {
-                NetworkHelper.Log($"Idle reached {IdleDetector.GetIdleTime():hh\\:mm\\:ss}, countdown finished. System entering sleep now.");
-                _resultLogged = true;
+                string requests = PowerManager.GetBlockingRequestsLog();
+                NetworkHelper.Log($"Sleep FAILED (SetSuspendState returned false). Power requests snapshot:\n{requests}");
             }
-            PowerManager.Sleep();
             Close();
         }
 
         private void CloseWindowAndCancel()
         {
-            if (!_resultLogged)
-            {
-                NetworkHelper.Log("User activity detected during countdown; sleep canceled (threshold reached but no sleep).");
-                _resultLogged = true;
-            }
             Close(); // OnClosed will stop timers
         }
 
