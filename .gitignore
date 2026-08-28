@@ -23,3 +23,6 @@ power_requests*.txt
 ## Python 缓存
 __pycache__/
 *.py[cod]
+
+## 发布产物：仅 release 目录下的 exe 入库
+!release/*.exe
