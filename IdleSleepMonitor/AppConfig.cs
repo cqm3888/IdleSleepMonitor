@@ -29,6 +29,7 @@ namespace IdleSleepMonitor
         public string WirelessDNS { get; set; } = "192.168.1.1";
 
         // WOL / Remote Host Monitoring Configs
+        public bool WolEnabled { get; set; } = true; // 不需要远程唤醒的机器可设为 False
         public string TargetHostIp { get; set; } = "192.168.1.50";
         public string TargetMacAddress { get; set; } = "00:11:22:33:44:55";
 
@@ -70,6 +71,9 @@ namespace IdleSleepMonitor
                             break;
                         case nameof(AutoDetectAdapters):
                             if (bool.TryParse(value, out bool ada)) config.AutoDetectAdapters = ada;
+                            break;
+                        case nameof(WolEnabled):
+                            if (bool.TryParse(value, out bool we)) config.WolEnabled = we;
                             break;
                         case nameof(V2RayNPath):
                             config.V2RayNPath = value;
@@ -133,6 +137,7 @@ namespace IdleSleepMonitor
                     $"{nameof(CountdownSeconds)}={CountdownSeconds}",
                     $"{nameof(SoundEnabled)}={SoundEnabled}",
                     $"{nameof(AutoDetectAdapters)}={AutoDetectAdapters}",
+                    $"{nameof(WolEnabled)}={WolEnabled}",
                     $"{nameof(V2RayNPath)}={V2RayNPath}",
                     $"{nameof(WiredAdapterName)}={WiredAdapterName}",
                     $"{nameof(WiredStaticIP)}={WiredStaticIP}",

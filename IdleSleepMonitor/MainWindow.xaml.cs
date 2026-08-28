@@ -87,6 +87,8 @@ namespace IdleSleepMonitor
 
         private async void TestWolTimer_Tick(object? sender, EventArgs e)
         {
+            if (!_config.WolEnabled) return;
+
             string targetIp = _config.TargetHostIp;
             string targetMac = _config.TargetMacAddress;
             
@@ -110,6 +112,8 @@ namespace IdleSleepMonitor
 
         private async void CheckAndWake()
         {
+            if (!_config.WolEnabled) return;
+
             try
             {
                 string targetMac = _config.TargetMacAddress;
