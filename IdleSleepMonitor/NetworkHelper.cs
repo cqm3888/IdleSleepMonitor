@@ -32,52 +32,14 @@ namespace IdleSleepMonitor
             catch { }
         }
 
-        public static async Task<bool> PingHost(string ipAddress, int port = 22, string user = "root")
+        public static async Task<bool> PingHost(string ipAddress)
         {
-            // 优先 ICMP 探测（毫秒级、无进程开销），不通时再用 SSH 确认
             try
             {
                 using (var ping = new Ping())
                 {
                     var reply = await ping.SendPingAsync(ipAddress, 2000);
-                    if (reply.Status == IPStatus.Success)
-                        return true;
-                }
-            }
-            catch { }
-
-            return await SshProbe(ipAddress, port, user);
-        }
-
-        private static async Task<bool> SshProbe(string ipAddress, int port, string user)
-        {
-            try
-            {
-                var startInfo = new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = "ssh",
-                    Arguments = $"{user}@{ipAddress} -p {port} date",
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                };
-
-                using (var process = new System.Diagnostics.Process { StartInfo = startInfo })
-                {
-                    process.Start();
-
-                    // 等待最多 5 秒
-                    var exitTask = process.WaitForExitAsync();
-                    var completed = await Task.WhenAny(exitTask, Task.Delay(5000)) == exitTask;
-
-                    if (!completed)
-                    {
-                        try { process.Kill(); } catch { }
-                        return false;
-                    }
-
-                    return process.ExitCode == 0;
+                    return reply.Status == IPStatus.Success;
                 }
             }
             catch

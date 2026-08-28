@@ -90,7 +90,7 @@ namespace IdleSleepMonitor
             string targetIp = _config.TargetHostIp;
             string targetMac = _config.TargetMacAddress;
             
-            bool isOnline = await NetworkHelper.PingHost(targetIp, _config.TargetSshPort, _config.TargetSshUser);
+            bool isOnline = await NetworkHelper.PingHost(targetIp);
             if (!isOnline)
             {
                 NetworkHelper.Log($"{targetIp} is offline, sending WOL...");

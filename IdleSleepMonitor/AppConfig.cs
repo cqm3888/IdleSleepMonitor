@@ -30,8 +30,6 @@ namespace IdleSleepMonitor
         // WOL / Remote Host Monitoring Configs
         public string TargetHostIp { get; set; } = "192.168.1.50";
         public string TargetMacAddress { get; set; } = "00:11:22:33:44:55";
-        public int TargetSshPort { get; set; } = 22;
-        public string TargetSshUser { get; set; } = "root";
 
         public static AppConfig Load()
         {
@@ -108,12 +106,6 @@ namespace IdleSleepMonitor
                         case nameof(TargetMacAddress):
                             config.TargetMacAddress = value;
                             break;
-                        case nameof(TargetSshPort):
-                            if (int.TryParse(value, out int tsp)) config.TargetSshPort = tsp;
-                            break;
-                        case nameof(TargetSshUser):
-                            config.TargetSshUser = value;
-                            break;
                     }
                 }
             }
@@ -148,9 +140,7 @@ namespace IdleSleepMonitor
                     $"{nameof(WirelessGateway)}={WirelessGateway}",
                     $"{nameof(WirelessDNS)}={WirelessDNS}",
                     $"{nameof(TargetHostIp)}={TargetHostIp}",
-                    $"{nameof(TargetMacAddress)}={TargetMacAddress}",
-                    $"{nameof(TargetSshPort)}={TargetSshPort}",
-                    $"{nameof(TargetSshUser)}={TargetSshUser}"
+                    $"{nameof(TargetMacAddress)}={TargetMacAddress}"
                 };
                 File.WriteAllLines(path, lines);
             }
