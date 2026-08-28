@@ -1,0 +1,19 @@
+<Window x:Class="IdleSleepMonitor.CountdownWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Idle Warning" Height="250" Width="400"
+        WindowStartupLocation="CenterScreen"
+        Topmost="True"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        Background="#D81B60"
+        Foreground="White">
+    <Grid>
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+            <TextBlock Text="System Idle Detected" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+            <TextBlock Text="Going to sleep in:" FontSize="18" HorizontalAlignment="Center"/>
+            <TextBlock x:Name="CountdownText" Text="20" FontSize="60" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,10,0,10"/>
+            <TextBlock Text="Move mouse or press any key to cancel" FontSize="16" HorizontalAlignment="Center" Opacity="0.9"/>
+        </StackPanel>
+    </Grid>
+</Window>

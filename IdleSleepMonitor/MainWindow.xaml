@@ -1,0 +1,22 @@
+<Window x:Class="IdleSleepMonitor.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Idle Sleep Monitor" Height="200" Width="350">
+    <Grid Margin="10">
+        <StackPanel>
+            <TextBlock Text="Monitor Status: Running" FontWeight="Bold" Margin="0,0,0,10"/>
+            
+            <StackPanel Orientation="Horizontal" Margin="0,5">
+                <TextBlock Text="Idle Time: " Width="80"/>
+                <TextBlock x:Name="IdleTimeText" Text="00:00:00" FontWeight="Bold"/>
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Margin="0,5">
+                <TextBlock Text="Timeout: " Width="80"/>
+                <TextBlock Text="30 Minutes" />
+            </StackPanel>
+            
+             <Button Content="Test Sleep Now (Debug)" Click="TestSleep_Click" Margin="0,20,0,0" Padding="5"/>
+        </StackPanel>
+    </Grid>
+</Window>

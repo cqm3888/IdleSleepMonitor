@@ -1,0 +1,25 @@
+## Visual Studio / VS Code 缓存
+.vs/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+## .NET 编译输出
+[Bb]in/
+[Oo]bj/
+*.pdb
+*.dll
+*.exe
+
+## 本地私有配置文件与日志
+config.ini
+debug.log
+*.log
+power_override*.txt
+power_requests*.txt
+
+## Python 缓存
+__pycache__/
+*.py[cod]
