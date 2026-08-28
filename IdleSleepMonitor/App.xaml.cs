@@ -12,6 +12,10 @@ namespace IdleSleepMonitor
     {
         private Forms.NotifyIcon? _notifyIcon;
         private MainWindow? _mainWindow;
+        private Forms.ToolStripMenuItem? _modeV2RayAItem;
+        private Forms.ToolStripMenuItem? _modeTunItem;
+        private Forms.ToolStripMenuItem? _modeDomesticItem;
+        private string _currentNetMode = "";
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -60,14 +64,23 @@ namespace IdleSleepMonitor
             contextMenu.Items.Add(pauseMenu);
             
             contextMenu.Items.Add("Edit Config", null, OnEditConfig);
-            
+            contextMenu.Items.Add("查看日志", null, OnViewLog);
+            contextMenu.Items.Add("重启程序", null, OnRestartApp);
             contextMenu.Items.Add(new Forms.ToolStripSeparator());
             var netMenu = new Forms.ToolStripMenuItem("网络设置");
-            
-            netMenu.DropDownItems.Add("【V2RAYA 模式】", null, OnModeV2RayA);
-            netMenu.DropDownItems.Add("【TUN 模式】", null, OnModeTun);
-            netMenu.DropDownItems.Add("【国内模式】", null, OnModeDomestic);
+
+            _modeV2RayAItem = new Forms.ToolStripMenuItem("【V2RAYA 模式】");
+            _modeV2RayAItem.Click += OnModeV2RayA;
+            _modeTunItem = new Forms.ToolStripMenuItem("【TUN 模式】");
+            _modeTunItem.Click += OnModeTun;
+            _modeDomesticItem = new Forms.ToolStripMenuItem("【国内模式】");
+            _modeDomesticItem.Click += OnModeDomestic;
+            netMenu.DropDownItems.Add(_modeV2RayAItem);
+            netMenu.DropDownItems.Add(_modeTunItem);
+            netMenu.DropDownItems.Add(_modeDomesticItem);
             netMenu.DropDownItems.Add(new Forms.ToolStripSeparator());
+
+            UpdateModeChecks();
 
             netMenu.DropDownItems.Add("WLAN: 自动获取 IP (DHCP)", null, OnWirelessDhcp);
             netMenu.DropDownItems.Add("WLAN: 应用静态 IP", null, OnWirelessStatic);
@@ -158,6 +171,58 @@ namespace IdleSleepMonitor
             Shutdown();
         }
 
+        private void OnViewLog(object? sender, EventArgs e)
+        {
+            try
+            {
+                var path = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "debug.log");
+                if (!System.IO.File.Exists(path))
+                {
+                    NetworkHelper.Log("Log viewer opened."); // 确保文件存在
+                }
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = path,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"Error opening log: {ex.Message}");
+            }
+        }
+
+        private void OnRestartApp(object? sender, EventArgs e)
+        {
+            NetworkHelper.Log("Restart requested from tray menu.");
+            var exePath = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exePath))
+            {
+                NetworkHelper.Log("Restart failed: cannot resolve process path.");
+                return;
+            }
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = exePath,
+                UseShellExecute = true
+            });
+            Shutdown();
+        }
+
+        private void UpdateModeChecks()
+        {
+            if (_modeV2RayAItem != null) _modeV2RayAItem.Checked = _currentNetMode == "V2RayA";
+            if (_modeTunItem != null) _modeTunItem.Checked = _currentNetMode == "Tun";
+            if (_modeDomesticItem != null) _modeDomesticItem.Checked = _currentNetMode == "Domestic";
+        }
+
+        private void SetNetMode(string mode)
+        {
+            _currentNetMode = mode;
+            NetworkHelper.Log($"Network mode set to {mode}.");
+            UpdateModeChecks();
+        }
+
         private void OnWirelessDhcp(object? sender, EventArgs e)
         {
             var config = AppConfig.Load();
@@ -191,6 +256,7 @@ namespace IdleSleepMonitor
 
         private void OnModeV2RayA(object? sender, EventArgs e)
         {
+            SetNetMode("V2RayA");
             var config = AppConfig.Load();
             NetworkHelper.Log("Switching to V2RAYA Mode...");
             NetworkConfigurator.EnsureProcessStopped(config.V2RayNPath);
@@ -201,6 +267,7 @@ namespace IdleSleepMonitor
 
         private void OnModeTun(object? sender, EventArgs e)
         {
+            SetNetMode("Tun");
             var config = AppConfig.Load();
             NetworkHelper.Log("Switching to TUN Mode...");
             NetworkConfigurator.SetDhcp(config.WiredAdapterName);
@@ -210,6 +277,7 @@ namespace IdleSleepMonitor
 
         private void OnModeDomestic(object? sender, EventArgs e)
         {
+            SetNetMode("Domestic");
             var config = AppConfig.Load();
             NetworkHelper.Log("Switching to Domestic Mode...");
             NetworkConfigurator.EnsureProcessStopped(config.V2RayNPath);

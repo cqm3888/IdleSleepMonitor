@@ -10,6 +10,7 @@ namespace IdleSleepMonitor
         private DispatcherTimer _inputCheckTimer = null!;
         private int _remainingSeconds;
         private bool _soundEnabled;
+        private bool _resultLogged = false;
 
         public CountdownWindow(int durationSeconds = 20, bool soundEnabled = true)
         {
@@ -76,13 +77,22 @@ namespace IdleSleepMonitor
 
         private void GoToSleep()
         {
-            NetworkHelper.Log("Countdown finished. Requesting system sleep...");
+            if (!_resultLogged)
+            {
+                NetworkHelper.Log($"Idle reached {IdleDetector.GetIdleTime():hh\\:mm\\:ss}, countdown finished. System entering sleep now.");
+                _resultLogged = true;
+            }
             PowerManager.Sleep();
             Close();
         }
 
         private void CloseWindowAndCancel()
         {
+            if (!_resultLogged)
+            {
+                NetworkHelper.Log("User activity detected during countdown; sleep canceled (threshold reached but no sleep).");
+                _resultLogged = true;
+            }
             Close(); // OnClosed will stop timers
         }
 

@@ -56,12 +56,12 @@ namespace IdleSleepMonitor
                 int powerEvent = wParam.ToInt32();
                 if (powerEvent == PBT_APMSUSPEND)
                 {
-                    NetworkHelper.Log("Power Message: Suspending system...");
+                    NetworkHelper.Log($"System suspending (sleep) at {DateTime.Now:yyyy-MM-dd HH:mm:ss}...");
                 }
                 else if (powerEvent == PBT_APMRESUMESUSPEND || powerEvent == PBT_APMRESUMEAUTOMATIC)
                 {
                     string type = powerEvent == PBT_APMRESUMEAUTOMATIC ? "Automatic" : "Suspend";
-                    NetworkHelper.Log($"Power Message: Resume {type} (Idle was {IdleDetector.GetIdleTime().TotalSeconds}s)");
+                    NetworkHelper.Log($"System woke up (Resume {type}) at {DateTime.Now:yyyy-MM-dd HH:mm:ss} (Idle was {IdleDetector.GetIdleTime().TotalSeconds}s)");
                     ResetWakeState($"Resume {type}");
                     CheckAndWake();
                 }
@@ -133,7 +133,7 @@ namespace IdleSleepMonitor
             // the system was likely suspended.
             if (currentTick - _lastCheckTick > 5000)
             {
-                NetworkHelper.Log($"Time jump detected: {currentTick - _lastCheckTick}ms. Resetting wake time.");
+                NetworkHelper.Log($"Time jump detected ({currentTick - _lastCheckTick}ms, likely system slept); treating as wake and resetting wake time.");
                 ResetWakeState("Time jump");
             }
             _lastCheckTick = currentTick;
@@ -189,9 +189,20 @@ namespace IdleSleepMonitor
                 NetworkHelper.Log($"Threshold met. EffectiveIdle={effectiveIdle}, IsWakeIdle={isWakeIdle}");
                 TriggerCountdown();
             }
+            else if (IsPaused && effectiveIdle >= currentThreshold && !_loggedPauseSkip)
+            {
+                // 空闲已达阈值但未进入睡眠的原因记录：处于暂停状态
+                NetworkHelper.Log($"Idle threshold reached ({effectiveIdle:hh\\:mm\\:ss}) but monitor is paused; no countdown.");
+                _loggedPauseSkip = true;
+            }
+            if (!IsPaused || effectiveIdle < currentThreshold)
+            {
+                _loggedPauseSkip = false;
+            }
         }
 
         private long? _pauseUntilTick = null; // long.MaxValue 表示无限期暂停
+        private bool _loggedPauseSkip = false;
 
         public bool IsPaused => _pauseUntilTick.HasValue;
 
