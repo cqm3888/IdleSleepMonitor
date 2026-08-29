@@ -25,6 +25,7 @@ namespace IdleSleepMonitor
             StartTestWolTimer();
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
             CheckAndWake();
+            StartSmbReconnect();
         }
 
         private void ResetWakeState(string source)
@@ -33,6 +34,22 @@ namespace IdleSleepMonitor
             _lastCheckTick = _lastWakeTick;
             _hasUserInteractedPostWake = false;
             NetworkHelper.Log($"Wake state reset ({source}).");
+        }
+
+        private bool _smbReconnectRunning = false;
+
+        private async void StartSmbReconnect()
+        {
+            if (!_config.SmbReconnectEnabled || _smbReconnectRunning) return;
+            _smbReconnectRunning = true;
+            try
+            {
+                await SmbReconnectHelper.ReconnectAfterWakeAsync(_config.SmbReconnectTimeoutSeconds);
+            }
+            finally
+            {
+                _smbReconnectRunning = false;
+            }
         }
 
         protected override void OnSourceInitialized(EventArgs e)
@@ -64,6 +81,7 @@ namespace IdleSleepMonitor
                     NetworkHelper.Log($"System woke up (Resume {type}) at {DateTime.Now:yyyy-MM-dd HH:mm:ss} (Idle was {IdleDetector.GetIdleTime().TotalSeconds}s)");
                     ResetWakeState($"Resume {type}");
                     CheckAndWake();
+                    StartSmbReconnect();
                 }
             }
             return IntPtr.Zero;
@@ -107,6 +125,7 @@ namespace IdleSleepMonitor
                 NetworkHelper.Log("PowerModeChanged: Resume");
                 ResetWakeState("PowerModeChanged Resume");
                 CheckAndWake();
+                StartSmbReconnect();
             }
         }
 
@@ -139,6 +158,7 @@ namespace IdleSleepMonitor
             {
                 NetworkHelper.Log($"Time jump detected ({currentTick - _lastCheckTick}ms, likely system slept); treating as wake and resetting wake time.");
                 ResetWakeState("Time jump");
+                StartSmbReconnect();
             }
             _lastCheckTick = currentTick;
 

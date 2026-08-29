@@ -33,6 +33,10 @@ namespace IdleSleepMonitor
         public string TargetHostIp { get; set; } = "192.168.1.50";
         public string TargetMacAddress { get; set; } = "00:11:22:33:44:55";
 
+        // 唤醒后 SMB 映射盘自动重连
+        public bool SmbReconnectEnabled { get; set; } = true;
+        public int SmbReconnectTimeoutSeconds { get; set; } = 300;
+
         public static AppConfig Load()
         {
             var config = new AppConfig();
@@ -74,6 +78,12 @@ namespace IdleSleepMonitor
                             break;
                         case nameof(WolEnabled):
                             if (bool.TryParse(value, out bool we)) config.WolEnabled = we;
+                            break;
+                        case nameof(SmbReconnectEnabled):
+                            if (bool.TryParse(value, out bool sre)) config.SmbReconnectEnabled = sre;
+                            break;
+                        case nameof(SmbReconnectTimeoutSeconds):
+                            if (int.TryParse(value, out int srts)) config.SmbReconnectTimeoutSeconds = srts;
                             break;
                         case nameof(V2RayNPath):
                             config.V2RayNPath = value;
@@ -138,6 +148,8 @@ namespace IdleSleepMonitor
                     $"{nameof(SoundEnabled)}={SoundEnabled}",
                     $"{nameof(AutoDetectAdapters)}={AutoDetectAdapters}",
                     $"{nameof(WolEnabled)}={WolEnabled}",
+                    $"{nameof(SmbReconnectEnabled)}={SmbReconnectEnabled}",
+                    $"{nameof(SmbReconnectTimeoutSeconds)}={SmbReconnectTimeoutSeconds}",
                     $"{nameof(V2RayNPath)}={V2RayNPath}",
                     $"{nameof(WiredAdapterName)}={WiredAdapterName}",
                     $"{nameof(WiredStaticIP)}={WiredStaticIP}",
