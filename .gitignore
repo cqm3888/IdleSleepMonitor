@@ -24,5 +24,5 @@ power_requests*.txt
 __pycache__/
 *.py[cod]
 
-## 发布产物：仅 release 目录下的 exe 入库
-!release/*.exe
+## 发布产物：self-contained exe 只保留在本地，不上传
+release/
