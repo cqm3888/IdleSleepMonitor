@@ -17,14 +17,23 @@ namespace IdleSleepMonitor
     /// </summary>
     public static class SmbReconnectHelper
     {
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        private static extern IntPtr FindWindow(string? lpClassName, string lpWindowName);
+        private static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder lpString, int nMaxCount);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
 
         [DllImport("user32.dll")]
         private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
 
         private const uint WM_CLOSE = 0x0010;
-        private static readonly string[] DialogTitles = { "还原网络连接", "Restoring Network Connections" };
+        // 实际弹窗标题是"正在还原网络连接"，用包含匹配而不是精确匹配
+        private static readonly string[] DialogTitleKeywords = { "还原网络连接", "Restoring Network Connections" };
 
         private sealed record MappedDrive(string Letter, string RemotePath)
         {
@@ -95,15 +104,19 @@ namespace IdleSleepMonitor
 
         private static void CloseReconnectDialogs()
         {
-            foreach (var title in DialogTitles)
+            EnumWindows((hwnd, _) =>
             {
-                IntPtr hwnd = FindWindow(null, title);
-                if (hwnd != IntPtr.Zero)
+                if (!IsWindowVisible(hwnd)) return true;
+                var sb = new System.Text.StringBuilder(256);
+                GetWindowText(hwnd, sb, 256);
+                string title = sb.ToString();
+                if (DialogTitleKeywords.Any(title.Contains))
                 {
                     PostMessage(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
-                    NetworkHelper.Log("SMB reconnect: closed 'restoring network connections' popup.");
+                    NetworkHelper.Log($"SMB reconnect: closed popup '{title}'.");
                 }
-            }
+                return true;
+            }, IntPtr.Zero);
         }
 
         private static async Task<bool> IsSmbUpAsync(string host)
