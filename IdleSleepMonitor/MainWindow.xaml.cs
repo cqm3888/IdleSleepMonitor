@@ -187,9 +187,12 @@ namespace IdleSleepMonitor
             if (isProcessBusy)
             {
                 _lastProcessBusyTick = currentTick;
+                // 触发系统级无感虚拟键盘动作，将 Windows 底层的 GetLastInputInfo 时间戳即时归零
+                VirtualInputHelper.SimulateActivity();
+
                 if (!_wasProcessBusyLogged)
                 {
-                    NetworkHelper.Log($"Watched process activity detected: {busyInfo}. Suppressing sleep and resetting idle.");
+                    NetworkHelper.Log($"Watched process activity detected: {busyInfo}. Virtual keyboard activity triggered, idle reset.");
                     _wasProcessBusyLogged = true;
                 }
                 // 视为用户正在进行远程操作，标记唤醒交互已发生

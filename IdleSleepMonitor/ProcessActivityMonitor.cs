@@ -72,8 +72,9 @@ namespace IdleSleepMonitor
                                     // 计算此进程占单核/整机的有效 CPU 百分比
                                     double cpuPercent = (cpuUsedSeconds / (elapsedSeconds * processorCount)) * 100.0;
                                     
-                                    // 针对单核负载，如果单进程在测量窗口内占用了超过阈值的 CPU，则视为活跃
-                                    if (cpuPercent >= cpuThresholdPercent || (cpuUsedSeconds / elapsedSeconds) >= 0.03)
+                                    // 过滤掉 Electron/Chromium 后台待机心跳（通常为 0.2%~0.8%、CPU 消耗仅十几毫秒）
+                                    // 只有当 CPU 占用达到配置阈值（默认 2.5%）且在采样窗口内实际消耗超过 0.15 秒 CPU 时，才视为真正的对话/任务处理
+                                    if (cpuPercent >= cpuThresholdPercent && cpuUsedSeconds >= 0.15)
                                     {
                                         foundBusy = true;
                                         busyProcessName = $"{proc.ProcessName} (PID:{pid}, CPU:{cpuPercent:F1}%)";

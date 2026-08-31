@@ -39,7 +39,7 @@ namespace IdleSleepMonitor
 
         // 进程活动白名单（逗号分隔）：当白名单内进程 CPU 活跃（在工作）时，自动阻止休眠/推迟空闲计算
         public string WatchProcesses { get; set; } = "ZCode";
-        public double BusyCpuThresholdPercent { get; set; } = 1.0; // 单核/总体 CPU 占用阈值(%)
+        public double BusyCpuThresholdPercent { get; set; } = 2.5; // 判定为真正工作的 CPU 阈值(%)，过滤待机微弱心跳
 
         public static AppConfig Load()
         {
