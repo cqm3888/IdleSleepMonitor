@@ -37,6 +37,10 @@ namespace IdleSleepMonitor
         public bool SmbReconnectEnabled { get; set; } = true;
         public int SmbReconnectTimeoutSeconds { get; set; } = 300;
 
+        // 进程活动白名单（逗号分隔）：当白名单内进程 CPU 活跃（在工作）时，自动阻止休眠/推迟空闲计算
+        public string WatchProcesses { get; set; } = "ZCode";
+        public double BusyCpuThresholdPercent { get; set; } = 1.0; // 单核/总体 CPU 占用阈值(%)
+
         public static AppConfig Load()
         {
             var config = new AppConfig();
@@ -84,6 +88,12 @@ namespace IdleSleepMonitor
                             break;
                         case nameof(SmbReconnectTimeoutSeconds):
                             if (int.TryParse(value, out int srts)) config.SmbReconnectTimeoutSeconds = srts;
+                            break;
+                        case nameof(WatchProcesses):
+                            config.WatchProcesses = value;
+                            break;
+                        case nameof(BusyCpuThresholdPercent):
+                            if (double.TryParse(value, out double bctp)) config.BusyCpuThresholdPercent = bctp;
                             break;
                         case nameof(V2RayNPath):
                             config.V2RayNPath = value;
@@ -162,7 +172,9 @@ namespace IdleSleepMonitor
                     $"{nameof(WirelessGateway)}={WirelessGateway}",
                     $"{nameof(WirelessDNS)}={WirelessDNS}",
                     $"{nameof(TargetHostIp)}={TargetHostIp}",
-                    $"{nameof(TargetMacAddress)}={TargetMacAddress}"
+                    $"{nameof(TargetMacAddress)}={TargetMacAddress}",
+                    $"{nameof(WatchProcesses)}={WatchProcesses}",
+                    $"{nameof(BusyCpuThresholdPercent)}={BusyCpuThresholdPercent}"
                 };
                 File.WriteAllLines(path, lines);
             }

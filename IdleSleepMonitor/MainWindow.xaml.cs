@@ -15,6 +15,9 @@ namespace IdleSleepMonitor
         private long _lastCheckTick = 0;
         private bool _hasUserInteractedPostWake = false;
         private AppConfig _config;
+        private ProcessActivityMonitor _processActivityMonitor = new();
+        private long _lastProcessBusyTick = 0;
+        private bool _wasProcessBusyLogged = false;
 
         public MainWindow()
         {
@@ -175,8 +178,39 @@ namespace IdleSleepMonitor
                 }
             }
 
+            // 4. 检查白名单进程（如 ZCode 等）是否活跃
+            bool isProcessBusy = _processActivityMonitor.IsAnyProcessBusy(
+                _config.WatchProcesses,
+                _config.BusyCpuThresholdPercent,
+                out string busyInfo);
+
+            if (isProcessBusy)
+            {
+                _lastProcessBusyTick = currentTick;
+                if (!_wasProcessBusyLogged)
+                {
+                    NetworkHelper.Log($"Watched process activity detected: {busyInfo}. Suppressing sleep and resetting idle.");
+                    _wasProcessBusyLogged = true;
+                }
+                // 视为用户正在进行远程操作，标记唤醒交互已发生
+                _hasUserInteractedPostWake = true;
+            }
+            else
+            {
+                if (_wasProcessBusyLogged && (currentTick - _lastProcessBusyTick > 5000))
+                {
+                    _wasProcessBusyLogged = false;
+                }
+            }
+
+            // 如果白名单进程最近刚活跃过，有效空闲时间按最近活跃时间计算（即从停止工作后重新开始计满 20 分钟）
+            TimeSpan timeSinceLastProcessBusy = _lastProcessBusyTick == 0
+                ? TimeSpan.MaxValue
+                : TimeSpan.FromMilliseconds(Math.Max(0, currentTick - _lastProcessBusyTick));
+
             bool isWakeIdle = !_hasUserInteractedPostWake;
-            TimeSpan effectiveIdle = isWakeIdle ? timeSinceWake : systemIdle;
+            TimeSpan baseIdle = isWakeIdle ? timeSinceWake : systemIdle;
+            TimeSpan effectiveIdle = timeSinceLastProcessBusy < baseIdle ? timeSinceLastProcessBusy : baseIdle;
             TimeSpan currentThreshold = isWakeIdle 
                 ? TimeSpan.FromMinutes(_config.WakeIdleTimeoutMinutes) 
                 : TimeSpan.FromMinutes(_config.IdleTimeoutMinutes);
