@@ -187,21 +187,23 @@ namespace IdleSleepMonitor
             if (isProcessBusy)
             {
                 _lastProcessBusyTick = currentTick;
-                // 仅向 Windows 请求系统核心防休眠 (ES_SYSTEM_REQUIRED)，绝不点亮显示器 (不包含 ES_DISPLAY_REQUIRED)，也不发送虚拟按键
-                SystemKeepAwakeHelper.KeepSystemAwake();
-
-                if (!_wasProcessBusyLogged)
+                // 激活持续电源锁（ES_CONTINUOUS），彻底冻结 Windows 的无人值守 2 分钟快速重睡机制
+                if (!SystemKeepAwakeHelper.IsLocked)
                 {
-                    NetworkHelper.Log($"Watched process activity detected: {busyInfo}. System keep-awake requested (display sleep unaffected).");
+                    SystemKeepAwakeHelper.AcquireSystemLock();
+                    NetworkHelper.Log($"Watched process activity detected: {busyInfo}. Acquired continuous system awake lock (display sleep unaffected).");
                     _wasProcessBusyLogged = true;
                 }
-                // 视为用户正在进行远程操作，标记唤醒交互已发生
+                // 标记远程交互已发生
                 _hasUserInteractedPostWake = true;
             }
             else
             {
-                if (_wasProcessBusyLogged && (currentTick - _lastProcessBusyTick > 5000))
+                // 当白名单进程完全停止活跃超过 60 秒后，释放持续锁，交还给 20 分钟常规闲置计时
+                if (SystemKeepAwakeHelper.IsLocked && (currentTick - _lastProcessBusyTick > 60000))
                 {
+                    SystemKeepAwakeHelper.ReleaseSystemLock();
+                    NetworkHelper.Log("Watched process became idle for 60s. Released continuous system awake lock; standard idle countdown resumed.");
                     _wasProcessBusyLogged = false;
                 }
             }
