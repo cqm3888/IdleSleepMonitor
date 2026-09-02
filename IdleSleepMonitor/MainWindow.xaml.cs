@@ -17,7 +17,6 @@ namespace IdleSleepMonitor
         private AppConfig _config;
         private ProcessActivityMonitor _processActivityMonitor = new();
         private long _lastProcessBusyTick = 0;
-        private bool _wasProcessBusyLogged = false;
 
         public MainWindow()
         {
@@ -36,6 +35,10 @@ namespace IdleSleepMonitor
             _lastWakeTick = Environment.TickCount64;
             _lastCheckTick = _lastWakeTick;
             _hasUserInteractedPostWake = false;
+            if (SystemKeepAwakeHelper.IsLocked)
+            {
+                SystemKeepAwakeHelper.ReleaseSystemLock();
+            }
             NetworkHelper.Log($"Wake state reset ({source}).");
         }
 
@@ -192,7 +195,6 @@ namespace IdleSleepMonitor
                 {
                     SystemKeepAwakeHelper.AcquireSystemLock();
                     NetworkHelper.Log($"Watched process activity detected: {busyInfo}. Acquired continuous system awake lock (display sleep unaffected).");
-                    _wasProcessBusyLogged = true;
                 }
                 // 标记远程交互已发生
                 _hasUserInteractedPostWake = true;
@@ -204,7 +206,6 @@ namespace IdleSleepMonitor
                 {
                     SystemKeepAwakeHelper.ReleaseSystemLock();
                     NetworkHelper.Log("Watched process became idle for 60s. Released continuous system awake lock; standard idle countdown resumed.");
-                    _wasProcessBusyLogged = false;
                 }
             }
 

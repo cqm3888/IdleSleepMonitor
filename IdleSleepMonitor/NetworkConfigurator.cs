@@ -19,7 +19,7 @@ namespace IdleSleepMonitor
         {
             try
             {
-                using (RegistryKey registry = Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings", true))
+                using (RegistryKey? registry = Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings", true))
                 {
                     if (registry != null)
                     {
