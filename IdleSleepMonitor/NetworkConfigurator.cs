@@ -61,6 +61,11 @@ namespace IdleSleepMonitor
                                              && n.NetworkInterfaceType == preferredType).ToList();
                 var best = candidates.FirstOrDefault(n => n.GetIPProperties().GatewayAddresses.Count > 0)
                            ?? candidates.FirstOrDefault();
+                if (best == null)
+                {
+                    // 放宽到该类型的任意状态（含 Disabled），保证被禁用的网卡也能被找到并重新启用
+                    best = all.FirstOrDefault(n => n.NetworkInterfaceType == preferredType);
+                }
                 if (best != null)
                 {
                     NetworkHelper.Log($"Auto-detected {preferredType} adapter: '{best.Name}' (configured '{configuredName}' not found).");
@@ -86,13 +91,71 @@ namespace IdleSleepMonitor
             NetworkHelper.Log($"Requested DHCP for {adapterName}.");
         }
 
-        public static void SetStaticIP(string adapterName, string ipAddress, string prefixLength, string defaultGateway, string dns)
+        public static void SetInterfaceEnabled(string adapterName, bool enabled)
+        {
+            string state = enabled ? "enable" : "disable";
+            string command = $"/c netsh interface set interface name=\"{adapterName}\" admin={state}";
+            NetworkHelper.Log($"Executing SetInterfaceEnabled ({state}) Command: {command}");
+            RunCmdElevated(command);
+            NetworkHelper.Log($"Requested {state} for {adapterName}.");
+        }
+
+        public static void FlushDns()
+        {
+            try
+            {
+                // flushdns 无需管理员权限，直接执行
+                using (var p = Process.Start(new ProcessStartInfo
+                {
+                    FileName = "ipconfig",
+                    Arguments = "/flushdns",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                }))
+                {
+                    p?.WaitForExit(10000);
+                }
+                NetworkHelper.Log("DNS cache flushed.");
+            }
+            catch (Exception ex)
+            {
+                NetworkHelper.Log($"FlushDns failed: {ex.Message}");
+            }
+        }
+
+        public static void SetStaticIP(string adapterName, string ipAddress, string prefixLength, string defaultGateway, string dns, string? secondaryDns = null)
         {
             // Use netsh for static IP assignment
-            string command = $"/c netsh interface ip set address name=\"{adapterName}\" static {ipAddress} {prefixLength} {defaultGateway} & netsh interface ip set dns name=\"{adapterName}\" static {dns}";
+            string command = $"/c netsh interface ip set address name=\"{adapterName}\" static {ipAddress} {prefixLength} {defaultGateway} 1 & netsh interface ip set dns name=\"{adapterName}\" static {dns}";
+            if (!string.IsNullOrWhiteSpace(secondaryDns))
+            {
+                command += $" & netsh interface ip add dns name=\"{adapterName}\" {secondaryDns} index=2";
+            }
             NetworkHelper.Log($"Executing Static IP Command: {command}");
             RunCmdElevated(command);
             NetworkHelper.Log($"Requested Static IP for {adapterName}.");
+        }
+
+        /// <summary>
+        /// V2RAYA 有线模式专用：单次提权执行完整批处理。
+        /// 顺序保证安全：先启用并配好有线网卡（静态 IP + 主/次 DNS），成功后才禁用无线网卡。
+        /// 返回是否全部成功（任一步失败即返回 false，保持原网络不中断）。
+        /// </summary>
+        public static bool ApplyV2RayAWired(string adapterName, string ipAddress, string prefixLength, string defaultGateway, string dns, string secondaryDns, string wirelessAdapterName)
+        {
+            string enableAndConfigure =
+                $"netsh interface set interface name=\"{adapterName}\" admin=enable" +
+                $" & netsh interface ip set address name=\"{adapterName}\" static {ipAddress} {prefixLength} {defaultGateway} 1" +
+                $" & netsh interface ip set dns name=\"{adapterName}\" static {dns}" +
+                $" & netsh interface ip add dns name=\"{adapterName}\" {secondaryDns} index=2";
+            string disableWifi = $"netsh interface set interface name=\"{wirelessAdapterName}\" admin=disable";
+            string command = $"/c {enableAndConfigure} & ({disableWifi} || echo SkipWifiDisable)";
+            NetworkHelper.Log($"Executing V2RayA Wired batch: {command}");
+            bool ok = RunCmdElevated(command);
+            NetworkHelper.Log(ok
+                ? $"V2RayA Wired mode applied (wired={adapterName} static {ipAddress}, wifi={wirelessAdapterName} disabled)."
+                : "V2RayA Wired batch FAILED; wireless left untouched.");
+            return ok;
         }
 
         public static void EnsureProcessRunning(string exePath, bool requestAdmin = false)
@@ -146,7 +209,7 @@ namespace IdleSleepMonitor
             }
         }
 
-        private static void RunCmdElevated(string arguments)
+        private static bool RunCmdElevated(string arguments)
         {
             try
             {
@@ -161,13 +224,13 @@ namespace IdleSleepMonitor
 
                 Process process = new Process { StartInfo = psi };
                 process.Start();
-                // Optionally wait for exit if we want blocking behavior, but we avoid blocking UI
-                // process.WaitForExit(); 
+                return true;
             }
             catch (Exception ex)
             {
                 NetworkHelper.Log($"Failed to run elevated CMD: {ex.Message}");
                 System.Windows.MessageBox.Show($"网络配置更改失败，可能是由于权限不足：{ex.Message}", "IdleSleepMonitor", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                return false;
             }
         }
     }

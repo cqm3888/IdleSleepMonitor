@@ -21,6 +21,7 @@ namespace IdleSleepMonitor
         public string WiredSubnetMask { get; set; } = "255.255.255.0";
         public string WiredGateway { get; set; } = "192.168.1.1";
         public string WiredDNS { get; set; } = "192.168.1.1";
+        public string WiredSecondaryDNS { get; set; } = "223.5.5.5"; // 次选 DNS（V2RAYA 有线模式用）
         
         public string WirelessAdapterName { get; set; } = "WLAN";
         public string WirelessStaticIP { get; set; } = "192.168.1.101";
@@ -113,6 +114,9 @@ namespace IdleSleepMonitor
                         case nameof(WiredDNS):
                             config.WiredDNS = value;
                             break;
+                        case nameof(WiredSecondaryDNS):
+                            config.WiredSecondaryDNS = value;
+                            break;
                         case nameof(WirelessAdapterName):
                             config.WirelessAdapterName = value;
                             break;
@@ -166,6 +170,7 @@ namespace IdleSleepMonitor
                     $"{nameof(WiredSubnetMask)}={WiredSubnetMask}",
                     $"{nameof(WiredGateway)}={WiredGateway}",
                     $"{nameof(WiredDNS)}={WiredDNS}",
+                    $"{nameof(WiredSecondaryDNS)}={WiredSecondaryDNS}",
                     $"{nameof(WirelessAdapterName)}={WirelessAdapterName}",
                     $"{nameof(WirelessStaticIP)}={WirelessStaticIP}",
                     $"{nameof(WirelessSubnetMask)}={WirelessSubnetMask}",

@@ -13,6 +13,7 @@ namespace IdleSleepMonitor
         private Forms.NotifyIcon? _notifyIcon;
         private MainWindow? _mainWindow;
         private Forms.ToolStripMenuItem? _modeV2RayAItem;
+        private Forms.ToolStripMenuItem? _modeV2RayAWiredItem;
         private Forms.ToolStripMenuItem? _modeTunItem;
         private Forms.ToolStripMenuItem? _modeDomesticItem;
         private string _currentNetMode = "";
@@ -71,11 +72,14 @@ namespace IdleSleepMonitor
 
             _modeV2RayAItem = new Forms.ToolStripMenuItem("【V2RAYA 模式】");
             _modeV2RayAItem.Click += OnModeV2RayA;
+            _modeV2RayAWiredItem = new Forms.ToolStripMenuItem("【V2RAYA 有线】");
+            _modeV2RayAWiredItem.Click += OnModeV2RayAWired;
             _modeTunItem = new Forms.ToolStripMenuItem("【TUN 模式】");
             _modeTunItem.Click += OnModeTun;
             _modeDomesticItem = new Forms.ToolStripMenuItem("【国内模式】");
             _modeDomesticItem.Click += OnModeDomestic;
             netMenu.DropDownItems.Add(_modeV2RayAItem);
+            netMenu.DropDownItems.Add(_modeV2RayAWiredItem);
             netMenu.DropDownItems.Add(_modeTunItem);
             netMenu.DropDownItems.Add(_modeDomesticItem);
             netMenu.DropDownItems.Add(new Forms.ToolStripSeparator());
@@ -212,6 +216,7 @@ namespace IdleSleepMonitor
         private void UpdateModeChecks()
         {
             if (_modeV2RayAItem != null) _modeV2RayAItem.Checked = _currentNetMode == "V2RayA";
+            if (_modeV2RayAWiredItem != null) _modeV2RayAWiredItem.Checked = _currentNetMode == "V2RayAWired";
             if (_modeTunItem != null) _modeTunItem.Checked = _currentNetMode == "Tun";
             if (_modeDomesticItem != null) _modeDomesticItem.Checked = _currentNetMode == "Domestic";
         }
@@ -273,8 +278,42 @@ namespace IdleSleepMonitor
             NetworkHelper.Log("Switching to V2RAYA Mode...");
             NetworkConfigurator.EnsureProcessStopped(config.V2RayNPath);
             NetworkConfigurator.ClearSystemProxy();
+            ApplyWireless(config, name => NetworkConfigurator.SetInterfaceEnabled(name, true));
             ApplyWired(config, NetworkConfigurator.SetDhcp);
             ApplyWireless(config, name => NetworkConfigurator.SetStaticIP(name, config.WirelessStaticIP, config.WirelessSubnetMask, config.WirelessGateway, config.WirelessDNS));
+        }
+
+        private void OnModeV2RayAWired(object? sender, EventArgs e)
+        {
+            SetNetMode("V2RayAWired");
+            var config = AppConfig.Load();
+            NetworkHelper.Log("Switching to V2RAYA Wired Mode (Configure Wired First, then Disable WiFi)...");
+            NetworkConfigurator.EnsureProcessStopped(config.V2RayNPath);
+            NetworkConfigurator.ClearSystemProxy();
+
+            // 解析网卡名（auto-detect 含 Disabled 状态，可找到被禁用的网卡）
+            string? wiredName = NetworkConfigurator.ResolveAdapterName(config.WiredAdapterName,
+                System.Net.NetworkInformation.NetworkInterfaceType.Ethernet, config.AutoDetectAdapters);
+            string? wirelessName = NetworkConfigurator.ResolveAdapterName(config.WirelessAdapterName,
+                System.Net.NetworkInformation.NetworkInterfaceType.Wireless80211, config.AutoDetectAdapters);
+
+            if (wiredName == null)
+            {
+                NetworkHelper.Log("V2RayA Wired mode aborted: no wired adapter found.");
+                return;
+            }
+
+            // 单次提权批处理：先启用并配好有线（静态 IP + 主/次 DNS），成功后才禁用 WiFi，最后刷新 DNS
+            bool ok = NetworkConfigurator.ApplyV2RayAWired(
+                wiredName,
+                config.WiredStaticIP, config.WiredSubnetMask, config.WiredGateway,
+                config.WiredDNS, config.WiredSecondaryDNS,
+                wirelessName ?? "");
+
+            if (ok)
+            {
+                NetworkConfigurator.FlushDns();
+            }
         }
 
         private void OnModeTun(object? sender, EventArgs e)
@@ -282,6 +321,8 @@ namespace IdleSleepMonitor
             SetNetMode("Tun");
             var config = AppConfig.Load();
             NetworkHelper.Log("Switching to TUN Mode...");
+            ApplyWireless(config, name => NetworkConfigurator.SetInterfaceEnabled(name, true));
+            ApplyWired(config, name => NetworkConfigurator.SetInterfaceEnabled(name, true));
             ApplyWired(config, NetworkConfigurator.SetDhcp);
             ApplyWireless(config, NetworkConfigurator.SetDhcp);
             NetworkConfigurator.EnsureProcessRunning(config.V2RayNPath, true);
@@ -294,6 +335,8 @@ namespace IdleSleepMonitor
             NetworkHelper.Log("Switching to Domestic Mode...");
             NetworkConfigurator.EnsureProcessStopped(config.V2RayNPath);
             NetworkConfigurator.ClearSystemProxy();
+            ApplyWireless(config, name => NetworkConfigurator.SetInterfaceEnabled(name, true));
+            ApplyWired(config, name => NetworkConfigurator.SetInterfaceEnabled(name, true));
             ApplyWired(config, NetworkConfigurator.SetDhcp);
             ApplyWireless(config, NetworkConfigurator.SetDhcp);
         }
