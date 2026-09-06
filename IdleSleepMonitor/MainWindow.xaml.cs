@@ -17,6 +17,7 @@ namespace IdleSleepMonitor
         private AppConfig _config;
         private ProcessActivityMonitor _processActivityMonitor = new();
         private long _lastProcessBusyTick = 0;
+        private long _keepAwakeUntilTick = 0; // 唤醒宽限期截止（TickCount64）：唤醒后至少保持清醒 N 分钟
 
         public MainWindow()
         {
@@ -39,7 +40,9 @@ namespace IdleSleepMonitor
             {
                 SystemKeepAwakeHelper.ReleaseSystemLock();
             }
-            NetworkHelper.Log($"Wake state reset ({source}).");
+            // 唤醒宽限期：无论 ZCode 是否活跃，唤醒后至少保持清醒 N 分钟（对抗 Windows 无人值守 2 分钟重睡）
+            _keepAwakeUntilTick = Environment.TickCount64 + (long)_config.MinAwakeMinutesAfterWake * 60_000;
+            NetworkHelper.Log($"Wake state reset ({source}). Wake grace: at least {_config.MinAwakeMinutesAfterWake} min awake.");
         }
 
         private bool _smbReconnectRunning = false;
@@ -79,6 +82,8 @@ namespace IdleSleepMonitor
                 int powerEvent = wParam.ToInt32();
                 if (powerEvent == PBT_APMSUSPEND)
                 {
+                    // 睡眠时释放保活锁，避免残留锁影响下次唤醒行为
+                    SystemKeepAwakeHelper.ReleaseSystemLock();
                     NetworkHelper.Log($"System suspending (sleep) at {DateTime.Now:yyyy-MM-dd HH:mm:ss}...");
                 }
                 else if (powerEvent == PBT_APMRESUMESUSPEND || powerEvent == PBT_APMRESUMEAUTOMATIC)
@@ -190,23 +195,28 @@ namespace IdleSleepMonitor
             if (isProcessBusy)
             {
                 _lastProcessBusyTick = currentTick;
-                // 激活持续电源锁（ES_CONTINUOUS），彻底冻结 Windows 的无人值守 2 分钟快速重睡机制
-                if (!SystemKeepAwakeHelper.IsLocked)
-                {
-                    SystemKeepAwakeHelper.AcquireSystemLock();
-                    NetworkHelper.Log($"Watched process activity detected: {busyInfo}. Acquired continuous system awake lock (display sleep unaffected).");
-                }
+            }
+
+            // 5. 持锁判定：ZCode 活跃 或 处于唤醒宽限期内，都持有持续防休眠锁
+            bool inWakeGrace = currentTick < _keepAwakeUntilTick;
+            if ((isProcessBusy || inWakeGrace) && !SystemKeepAwakeHelper.IsLocked)
+            {
+                SystemKeepAwakeHelper.AcquireSystemLock();
+                NetworkHelper.Log(inWakeGrace
+                    ? $"Wake grace active: system kept awake for at least {_config.MinAwakeMinutesAfterWake} min after wake (display sleep unaffected)."
+                    : $"Watched process activity detected: {busyInfo}. Acquired continuous system awake lock (display sleep unaffected).");
+            }
+            else if (!inWakeGrace && SystemKeepAwakeHelper.IsLocked && (currentTick - _lastProcessBusyTick > 60000))
+            {
+                // 宽限期已过且 ZCode 静默超过 60 秒，释放锁，交还常规闲置计时
+                SystemKeepAwakeHelper.ReleaseSystemLock();
+                NetworkHelper.Log("Wake grace ended and watched process idle for 60s. Released continuous system awake lock; standard idle countdown resumed.");
+            }
+
+            if (isProcessBusy)
+            {
                 // 标记远程交互已发生
                 _hasUserInteractedPostWake = true;
-            }
-            else
-            {
-                // 当白名单进程完全停止活跃超过 60 秒后，释放持续锁，交还给 20 分钟常规闲置计时
-                if (SystemKeepAwakeHelper.IsLocked && (currentTick - _lastProcessBusyTick > 60000))
-                {
-                    SystemKeepAwakeHelper.ReleaseSystemLock();
-                    NetworkHelper.Log("Watched process became idle for 60s. Released continuous system awake lock; standard idle countdown resumed.");
-                }
             }
 
             // 如果白名单进程最近刚活跃过，有效空闲时间按最近活跃时间计算（即从停止工作后重新开始计满 20 分钟）
@@ -248,16 +258,30 @@ namespace IdleSleepMonitor
                 IdleTimeText.Text = $"Idle: {effectiveIdle:hh\\:mm\\:ss} / {currentThreshold:hh\\:mm\\:ss}";
             }
 
-            if (!_isCountdownOpen && effectiveIdle >= currentThreshold && !IsPaused)
+            // 宽限期内禁止触发倒计时，保证唤醒后至少 N 分钟不睡眠
+            bool thresholdMet = !_isCountdownOpen && effectiveIdle >= currentThreshold && !IsPaused;
+            if (thresholdMet && currentTick < _keepAwakeUntilTick)
             {
-                NetworkHelper.Log($"Threshold met. EffectiveIdle={effectiveIdle}, IsWakeIdle={isWakeIdle}");
-                TriggerCountdown();
+                if (!_graceSuppressLogged)
+                {
+                    NetworkHelper.Log($"Threshold met during wake grace; countdown suppressed until grace ends. EffectiveIdle={effectiveIdle:hh\\:mm\\:ss}");
+                    _graceSuppressLogged = true;
+                }
             }
-            else if (IsPaused && effectiveIdle >= currentThreshold && !_loggedPauseSkip)
+            else
             {
-                // 空闲已达阈值但未进入睡眠的原因记录：处于暂停状态
-                NetworkHelper.Log($"Idle threshold reached ({effectiveIdle:hh\\:mm\\:ss}) but monitor is paused; no countdown.");
-                _loggedPauseSkip = true;
+                _graceSuppressLogged = false;
+                if (thresholdMet)
+                {
+                    NetworkHelper.Log($"Threshold met. EffectiveIdle={effectiveIdle}, IsWakeIdle={isWakeIdle}");
+                    TriggerCountdown();
+                }
+                else if (IsPaused && effectiveIdle >= currentThreshold && !_loggedPauseSkip)
+                {
+                    // 空闲已达阈值但未进入睡眠的原因记录：处于暂停状态
+                    NetworkHelper.Log($"Idle threshold reached ({effectiveIdle:hh\\:mm\\:ss}) but monitor is paused; no countdown.");
+                    _loggedPauseSkip = true;
+                }
             }
             if (!IsPaused || effectiveIdle < currentThreshold)
             {
@@ -267,6 +291,7 @@ namespace IdleSleepMonitor
 
         private long? _pauseUntilTick = null; // long.MaxValue 表示无限期暂停
         private bool _loggedPauseSkip = false;
+        private bool _graceSuppressLogged = false;
 
         public bool IsPaused => _pauseUntilTick.HasValue;
 

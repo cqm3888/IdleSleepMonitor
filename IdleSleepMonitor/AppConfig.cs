@@ -10,6 +10,7 @@ namespace IdleSleepMonitor
         
         public int IdleTimeoutMinutes { get; set; } = 30;
         public int WakeIdleTimeoutMinutes { get; set; } = 2; // Time to sleep if woke up and no interaction
+        public int MinAwakeMinutesAfterWake { get; set; } = 10; // 唤醒后至少保持清醒的宽限期（不受 ZCode 活跃影响）
         public int CountdownSeconds { get; set; } = 20;
         public bool SoundEnabled { get; set; } = true;
         public string V2RayNPath { get; set; } = @"C:\Program Files\v2rayN\v2rayN.exe";
@@ -71,6 +72,9 @@ namespace IdleSleepMonitor
                             break;
                         case nameof(WakeIdleTimeoutMinutes):
                             if (int.TryParse(value, out int witm)) config.WakeIdleTimeoutMinutes = witm;
+                            break;
+                        case nameof(MinAwakeMinutesAfterWake):
+                            if (int.TryParse(value, out int maaw)) config.MinAwakeMinutesAfterWake = Math.Max(1, maaw);
                             break;
                         case nameof(CountdownSeconds):
                             if (int.TryParse(value, out int cs)) config.CountdownSeconds = cs;
@@ -158,6 +162,7 @@ namespace IdleSleepMonitor
                 {
                     $"{nameof(IdleTimeoutMinutes)}={IdleTimeoutMinutes}",
                     $"{nameof(WakeIdleTimeoutMinutes)}={WakeIdleTimeoutMinutes}",
+                    $"{nameof(MinAwakeMinutesAfterWake)}={MinAwakeMinutesAfterWake}",
                     $"{nameof(CountdownSeconds)}={CountdownSeconds}",
                     $"{nameof(SoundEnabled)}={SoundEnabled}",
                     $"{nameof(AutoDetectAdapters)}={AutoDetectAdapters}",
