@@ -318,7 +318,7 @@ namespace IdleSleepMonitor
         {
             _isCountdownOpen = true;
             // Pass config values to countdown window
-            CountdownWindow countdown = new CountdownWindow(_config.CountdownSeconds, _config.SoundEnabled);
+            CountdownWindow countdown = new CountdownWindow(_config.CountdownSeconds, _config.SoundEnabled, _config.UseHibernate);
             countdown.Closed += (s, e) => 
             {
                 _isCountdownOpen = false;

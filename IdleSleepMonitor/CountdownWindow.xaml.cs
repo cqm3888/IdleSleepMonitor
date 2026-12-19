@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
 
@@ -6,20 +7,47 @@ namespace IdleSleepMonitor
 {
     public partial class CountdownWindow : Window
     {
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT { public int X; public int Y; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetCursorPos(out POINT lpPoint);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
         private DispatcherTimer _timer = null!;
         private DispatcherTimer _inputCheckTimer = null!;
         private int _remainingSeconds;
         private bool _soundEnabled;
+        private bool _useHibernate;
 
-        public CountdownWindow(int durationSeconds = 20, bool soundEnabled = true)
+        // 防误触：窗口出现瞬间 WPF 会因激活/悬停重算补发一次合成 MouseMove，
+        // 在换显卡、虚拟显示器作主屏等拓扑下尤其容易命中窗口并被误判为"用户操作"。
+        // 因此只认「真实新增输入」：系统最后输入时间戳前移，或光标坐标确实变化。
+        private TimeSpan _openIdle;
+        private POINT _openCursorPos;
+        private long _openedTick;
+        private const int SyntheticEventGraceMs = 800;
+
+        public CountdownWindow(int durationSeconds = 20, bool soundEnabled = true, bool useHibernate = true)
         {
             InitializeComponent();
             _remainingSeconds = durationSeconds;
             _soundEnabled = soundEnabled;
-            // Add direct input listeners to the window as backup
-            this.PreviewKeyDown += (s, e) => OnUserActivity();
-            this.PreviewMouseMove += (s, e) => OnUserActivity();
-            this.MouseDown += (s, e) => OnUserActivity();
+            _useHibernate = useHibernate;
+
+            _openedTick = Environment.TickCount64;
+            _openIdle = IdleDetector.GetIdleTime();
+            GetCursorPos(out _openCursorPos);
+
+            this.PreviewKeyDown += (s, e) => OnUserActivity("PreviewKeyDown");
+            this.PreviewMouseMove += (s, e) => OnUserActivity("PreviewMouseMove");
+            this.MouseDown += (s, e) => OnUserActivity("MouseDown");
+            this.Loaded += (s, e) => LogWindowGeometry();
             StartCountdown();
         }
 
@@ -41,23 +69,49 @@ namespace IdleSleepMonitor
             _ = LogBlockingRequestsAsync();
         }
 
-        private async Task LogBlockingRequestsAsync()
+        private async System.Threading.Tasks.Task LogBlockingRequestsAsync()
         {
-            string result = await Task.Run(() => PowerManager.GetBlockingRequestsLog());
+            string result = await System.Threading.Tasks.Task.Run(() => PowerManager.GetBlockingRequestsLog());
             NetworkHelper.Log($"Power requests snapshot at countdown start:\n{result}");
         }
 
-        private void OnUserActivity()
+        private void LogWindowGeometry()
         {
-             CloseWindowAndCancel();
+            try
+            {
+                var helper = new System.Windows.Interop.WindowInteropHelper(this);
+                if (helper.Handle != IntPtr.Zero && GetWindowRect(helper.Handle, out RECT r))
+                {
+                    NetworkHelper.Log($"Countdown window shown at rect={r.Left},{r.Top} {r.Right - r.Left}x{r.Bottom - r.Top}px; " +
+                                      $"cursor={_openCursorPos.X},{_openCursorPos.Y}; idleAtOpen={_openIdle.TotalSeconds:F1}s");
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>窗口打开之后是否真的来了新的键鼠输入。</summary>
+        private bool HasNewUserInput()
+        {
+            // 1) 系统最后输入时间戳前移 => 空闲时间比打开时更短，说明有新输入
+            if (IdleDetector.GetIdleTime() < _openIdle) return true;
+            // 2) 光标坐标确实变化 => 鼠标真的动了（合成事件不会改坐标）
+            if (GetCursorPos(out POINT p) && (p.X != _openCursorPos.X || p.Y != _openCursorPos.Y)) return true;
+            return false;
+        }
+
+        private void OnUserActivity(string source)
+        {
+            // 忽略窗口刚出现时的合成事件
+            if (Environment.TickCount64 - _openedTick < SyntheticEventGraceMs) return;
+            if (!HasNewUserInput()) return;
+            CloseWindowAndCancel(source);
         }
 
         private void InputCheckTimer_Tick(object? sender, EventArgs e)
         {
-            if (IdleDetector.GetIdleTime().TotalSeconds < 1)
+            if (HasNewUserInput())
             {
-                // User activity detected (idle time reset)
-                CloseWindowAndCancel();
+                CloseWindowAndCancel("IdleTimeReset");
             }
         }
 
@@ -85,18 +139,20 @@ namespace IdleSleepMonitor
 
         private void GoToSleep()
         {
-            NetworkHelper.Log("Countdown finished. Requesting system sleep...");
-            bool ok = PowerManager.Sleep();
+            string mode = _useHibernate ? "hibernate (S4)" : "sleep (S3)";
+            NetworkHelper.Log($"Countdown finished. Requesting system {mode}...");
+            bool ok = PowerManager.Sleep(_useHibernate);
             if (!ok)
             {
                 string requests = PowerManager.GetBlockingRequestsLog();
-                NetworkHelper.Log($"Sleep FAILED (SetSuspendState returned false). Power requests snapshot:\n{requests}");
+                NetworkHelper.Log($"Power request FAILED ({mode}, SetSuspendState returned false). Power requests snapshot:\n{requests}");
             }
             Close();
         }
 
-        private void CloseWindowAndCancel()
+        private void CloseWindowAndCancel(string source)
         {
+            NetworkHelper.Log($"Countdown canceled by real user input ({source}).");
             Close(); // OnClosed will stop timers
         }
 

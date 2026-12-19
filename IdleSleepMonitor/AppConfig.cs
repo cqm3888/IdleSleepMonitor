@@ -13,6 +13,10 @@ namespace IdleSleepMonitor
         public int MinAwakeMinutesAfterWake { get; set; } = 10; // 唤醒后至少保持清醒的宽限期（不受 ZCode 活跃影响）
         public int CountdownSeconds { get; set; } = 20;
         public bool SoundEnabled { get; set; } = true;
+        // true = 闲置后休眠 (S4，整机断电、唤醒时设备全部重新初始化)；
+        // false = 闲置后睡眠 (S3，低功耗恢复)。本机 S3 恢复会导致 GPU 从 PCIe 总线掉线，
+        // 因此默认使用休眠。
+        public bool UseHibernate { get; set; } = true;
         public string V2RayNPath { get; set; } = @"C:\Program Files\v2rayN\v2rayN.exe";
         
         // Net Configs
@@ -81,6 +85,9 @@ namespace IdleSleepMonitor
                             break;
                         case nameof(SoundEnabled):
                             if (bool.TryParse(value, out bool se)) config.SoundEnabled = se;
+                            break;
+                        case nameof(UseHibernate):
+                            if (bool.TryParse(value, out bool uh)) config.UseHibernate = uh;
                             break;
                         case nameof(AutoDetectAdapters):
                             if (bool.TryParse(value, out bool ada)) config.AutoDetectAdapters = ada;
@@ -165,6 +172,7 @@ namespace IdleSleepMonitor
                     $"{nameof(MinAwakeMinutesAfterWake)}={MinAwakeMinutesAfterWake}",
                     $"{nameof(CountdownSeconds)}={CountdownSeconds}",
                     $"{nameof(SoundEnabled)}={SoundEnabled}",
+                    $"{nameof(UseHibernate)}={UseHibernate}",
                     $"{nameof(AutoDetectAdapters)}={AutoDetectAdapters}",
                     $"{nameof(WolEnabled)}={WolEnabled}",
                     $"{nameof(SmbReconnectEnabled)}={SmbReconnectEnabled}",

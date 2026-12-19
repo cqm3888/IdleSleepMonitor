@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Windows;
 using System.Drawing; // For Icon
 using Forms = System.Windows.Forms;
@@ -17,9 +18,66 @@ namespace IdleSleepMonitor
         private Forms.ToolStripMenuItem? _modeTunItem;
         private Forms.ToolStripMenuItem? _modeDomesticItem;
         private string _currentNetMode = "";
+        private static Mutex? _singleInstanceMutex;
+
+        /// <summary>
+        /// 单实例保护：注册表自启与看门狗计划任务可能同时拉起两份进程，
+        /// 导致双托盘图标、双倍 WOL/日志与互相抢休眠逻辑。
+        /// 返回 false 表示已有实例在运行，调用方应立即退出。
+        /// 托盘"重启程序"会先启动新进程再退出旧进程，新进程需等待旧进程释放互斥量，
+        /// 因此这里带短暂重试窗口，避免重启后一个实例都不剩。
+        /// </summary>
+        private static bool TryAcquireSingleInstance()
+        {
+            const int attempts = 12;
+            const int waitMs = 500;
+            for (int i = 0; i < attempts; i++)
+            {
+                try
+                {
+                    _singleInstanceMutex = new Mutex(true, @"Global\IdleSleepMonitorSingleInstance", out bool createdNew);
+                    if (createdNew) return true;
+                    _singleInstanceMutex.Dispose();
+                    _singleInstanceMutex = null;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // Global\ 命名空间在部分权限配置下不可用，退化为会话级互斥量
+                    try
+                    {
+                        _singleInstanceMutex = new Mutex(true, "IdleSleepMonitorSingleInstance", out bool createdLocal);
+                        if (createdLocal) return true;
+                        _singleInstanceMutex.Dispose();
+                        _singleInstanceMutex = null;
+                    }
+                    catch (Exception ex)
+                    {
+                        NetworkHelper.Log($"Single-instance check failed (continuing): {ex.Message}");
+                        return true;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    NetworkHelper.Log($"Single-instance check failed (continuing): {ex.Message}");
+                    return true;
+                }
+                Thread.Sleep(waitMs);
+            }
+            NetworkHelper.Log("Another instance is already running. Exiting duplicate instance.");
+            return false;
+        }
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            base.OnStartup(e);
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+            if (!TryAcquireSingleInstance())
+            {
+                Shutdown();
+                return;
+            }
+
             Forms.Application.ThreadException += (s, ev) => 
                 NetworkHelper.Log($"WinForms ThreadException: {ev.Exception.Message}\n{ev.Exception.StackTrace}");
             AppDomain.CurrentDomain.UnhandledException += (s, ev) => 
@@ -31,9 +89,6 @@ namespace IdleSleepMonitor
                 NetworkHelper.Log($"DispatcherUnhandledException: {ev.Exception.Message}\n{ev.Exception.StackTrace}");
                 ev.Handled = true;
             };
-
-            base.OnStartup(e);
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
             _mainWindow = new MainWindow();
             _mainWindow.Show(); // Ensure handle is created for WndProc hooks

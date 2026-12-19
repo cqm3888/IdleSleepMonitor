@@ -16,7 +16,9 @@ namespace IdleSleepMonitor
         /// <returns>true if the suspend request was granted.</returns>
         public static bool Sleep(bool hibernate = false)
         {
-            return SetSuspendState(hibernate, true, false);
+            // forceCritical 传 false：让驱动有机会完成电源转换准备（传 true 会跳过通知，
+            // 在显示驱动/PCIe 链路上更容易出现唤醒后设备无法恢复的问题）。
+            return SetSuspendState(hibernate, false, false);
         }
 
         /// <summary>
